@@ -20,10 +20,11 @@
 # OCUDU_REF             Git branch / tag to build
 # FORCE_MIN_POOL_WORKERS Override OCUDU min_pool_workers in worker_manager.cpp
 
-ARG OS_VERSION=24.04
+ARG OS_VERSION=26.04
 ARG OCUDU_REF=main
-ARG UHD_VERSION=4.7.0.0
-ARG DPDK_VERSION=24.11.4
+ARG UHD_VERSION=4.9.0.1
+ARG DPDK_VERSION=25.11.2
+ARG ROHC_VERSION=2.3.1
 ARG MARCH=x86-64-v2
 ARG NUM_JOBS=""
 ARG COMPILER=gcc
@@ -39,7 +40,9 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     git \
     git-lfs \
-    ca-certificates && \
+    ca-certificates \
+    clang \
+    libzmq3-dev && \
     rm -rf /var/lib/apt/lists/*
 
 ARG OCUDU_REF
@@ -51,25 +54,26 @@ RUN git clone --depth 1 --branch ${OCUDU_REF} https://gitlab.com/ocudu/ocudu.git
       grep -n "min_pool_workers" /src/apps/services/worker_manager/worker_manager.cpp; \
     fi
 
+RUN git clone --depth 1 --branch main https://gitlab.com/ocudu/ocudu.git /src/ocudu-main && \
+    cp /src/ocudu-main/docker/scripts/build_rohc.sh /src/docker/scripts/build_rohc.sh && \
+    rm -rf /src/ocudu-main
+
 # Install OCUDU build dependencies (includes ROHC, UHD, DPDK build deps)
 RUN /src/docker/scripts/install_dependencies.sh build && \
     /src/docker/scripts/install_uhd_dependencies.sh build && \
-    /src/docker/scripts/install_dpdk_dependencies.sh build && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    clang \
-    libzmq3-dev && \
-    rm -rf /var/lib/apt/lists/*
+    /src/docker/scripts/install_dpdk_dependencies.sh build
 
 ####################################
 # Stage 1b: Build ROHC in parallel #
 ####################################
 FROM builder-base AS builder-rohc
 
+ARG ROHC_VERSION
 ARG MARCH
 ARG NUM_JOBS
 
 RUN /src/docker/scripts/install_rohc_dependencies.sh build && \
-    /src/docker/scripts/build_rohc.sh "${MARCH}" "${NUM_JOBS}"
+    /src/docker/scripts/build_rohc.sh "${ROHC_VERSION}" "${MARCH}" "${NUM_JOBS}"
 
 ####################################
 # Stage 1c: Build UHD, DPDK, OCUDU #
@@ -189,21 +193,21 @@ RUN apt-get update && \
     libatomic1 \
     libdwarf1 \
     libnuma1 \
-    libboost-chrono1.83.0t64 \
-    libboost-filesystem1.83.0 \
-    libboost-program-options1.83.0 \
-    libboost-serialization1.83.0 \
-    libboost-thread1.83.0 \
+    libboost-chrono1.90.0 \
+    libboost-filesystem1.90.0 \
+    libboost-program-options1.90.0 \
+    libboost-serialization1.90.0 \
+    libboost-thread1.90.0 \
     libfdt1 \
     libfftw3-bin \
-    libmbedtls14t64 \
+    libmbedtls21 \
     libsctp1 \
     libusb-1.0-0 \
     libyaml-cpp0.8 \
     # ZMQ runtime
     libzmq5 \
     # DPDK Mellanox NIC driver
-    librte-net-mlx4-24 \
+    librte-net-mlx4-26 \
     # handy utilities (minimal footprint)
     cpufrequtils \
     inetutils-tools \
