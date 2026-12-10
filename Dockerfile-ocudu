@@ -17,10 +17,12 @@
 # NUM_JOBS              Number or empty for all
 # COMPILER              gcc or clang
 # EXTRA_CMAKE_ARGS      Extra flags for OCUDU
+# OCUDU_REPO            Git repository to clone OCUDU from
 # OCUDU_REF             Git branch / tag to build
 # FORCE_MIN_POOL_WORKERS Override OCUDU min_pool_workers in worker_manager.cpp
 
 ARG OS_VERSION=26.04
+ARG OCUDU_REPO=https://gitlab.com/ocudu/ocudu.git
 ARG OCUDU_REF=main
 ARG UHD_VERSION=4.9.0.1
 ARG DPDK_VERSION=25.11.2
@@ -45,9 +47,10 @@ RUN apt-get update && \
     libzmq3-dev && \
     rm -rf /var/lib/apt/lists/*
 
+ARG OCUDU_REPO
 ARG OCUDU_REF
 ARG FORCE_MIN_POOL_WORKERS
-RUN git clone --depth 1 --branch ${OCUDU_REF} https://gitlab.com/ocudu/ocudu.git /src && \
+RUN git clone --depth 1 --branch ${OCUDU_REF} ${OCUDU_REPO} /src && \
     if [ -n "${FORCE_MIN_POOL_WORKERS}" ]; then \
       sed -i "s/const unsigned min_pool_workers = 1;/const unsigned min_pool_workers = ${FORCE_MIN_POOL_WORKERS};/" \
         /src/apps/services/worker_manager/worker_manager.cpp && \
@@ -152,6 +155,7 @@ ARG VERSION=dev
 ARG VCS_URL=unknown
 ARG VCS_REF=unknown
 ARG BUILD_DATE=unknown
+ARG OCUDU_REPO
 ARG OCUDU_REF
 ARG UPSTREAM_COMMIT=unknown
 
@@ -166,7 +170,7 @@ LABEL org.opencontainers.image.source="${VCS_URL}" \
       org.opencontainers.image.vendor="Aether Project" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.documentation="https://docs.sd-core.aetherproject.org/" \
-      org.ocudu.upstream.source="https://gitlab.com/ocudu/ocudu.git" \
+      org.ocudu.upstream.source="${OCUDU_REPO}" \
       org.ocudu.upstream.ref="${OCUDU_REF}" \
       org.ocudu.upstream.commit="${UPSTREAM_COMMIT}"
 

@@ -66,7 +66,7 @@ docker-build:
 		case $$target in \
 			gnb)    _TARGET_BUILD_ARGS="--build-arg SRSRAN_REF=$(SRSRAN_GNB_REF) --build-arg MARCH=$(SRSRAN_GNB_MARCH) --build-arg FORCE_MIN_POOL_WORKERS=$(SRSRAN_GNB_FORCE_MIN_POOL_WORKERS)" ;; \
 			ue)     _TARGET_BUILD_ARGS="--build-arg SRSRAN_REF=$(SRSRAN_UE_REF) --build-arg MARCH=$(SRSRAN_UE_MARCH)" ;; \
-			ocudu)  _TARGET_BUILD_ARGS="--build-arg OCUDU_REF=$(OCUDU_REF) --build-arg MARCH=$(OCUDU_MARCH) --build-arg FORCE_MIN_POOL_WORKERS=$(OCUDU_FORCE_MIN_POOL_WORKERS)" ;; \
+			ocudu)  _TARGET_BUILD_ARGS="--build-arg OCUDU_REPO=$(OCUDU_REPO) --build-arg OCUDU_REF=$(OCUDU_REF) --build-arg MARCH=$(OCUDU_MARCH) --build-arg FORCE_MIN_POOL_WORKERS=$(OCUDU_FORCE_MIN_POOL_WORKERS)" ;; \
 			ueransim) _TARGET_BUILD_ARGS="--build-arg UERANSIM_REF=$(UERANSIM_REF)" ;; \
 			*)      _TARGET_BUILD_ARGS="" ;; \
 		esac; \
