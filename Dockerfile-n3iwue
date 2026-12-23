@@ -1,0 +1,91 @@
+# Build args
+################
+# OS_VERSION            Ubuntu OS version
+# GO_VERSION            Go version, at least the one in the go.mod of N3IWUE
+# N3IWUE_REPO           Git repository to build
+# N3IWUE_REF            Git ref to build (branch, tag or full commit hash)
+
+ARG OS_VERSION=24.04
+ARG GO_VERSION=1.26
+ARG N3IWUE_REPO=https://github.com/free5gc/n3iwue.git
+# The last upstream tag (v1.0.1) predates NAT-T, SQN re-synchronization and the
+# VRF per PDU session, so a commit of `main` is pinned instead.
+ARG N3IWUE_REF=c512b7796436134c7cc4abd05cf382849836ea63
+
+##################
+# Stage 1: Build #
+##################
+FROM golang:$GO_VERSION AS builder
+
+ARG N3IWUE_REPO
+ARG N3IWUE_REF
+WORKDIR /src
+
+# `git clone --branch` does not take a commit hash, `git fetch` takes any ref.
+RUN git init -q . && \
+    git fetch -q --depth 1 "${N3IWUE_REPO}" "${N3IWUE_REF}" && \
+    git checkout -q FETCH_HEAD
+
+# Three upstream limitations, each checked so that a new N3IWUE_REF that changes
+# these lines fails the build instead of silently dropping the fix:
+# - the DNN of the PDU session is hardcoded, the one in the config is ignored
+# - interface names are limited to 10 characters; Linux allows 15, and names
+#   like `ens785f1np1` need them
+# - the PDU session is requested right behind the Registration Complete. The AMF
+#   may handle the two out of order, then drops the request, and N3IWUE does not
+#   repeat it, so it is sent a second later
+RUN sed -i 's/^\t\t"internet",$/\t\tfactory.N3ueInfo.SmPolicy[0].DNN,/' internal/nwucp/send.go && \
+    grep -q 'factory.N3ueInfo.SmPolicy\[0\].DNN,' internal/nwucp/send.go && \
+    sed -i '/yaml:"IPSecIfaceName"/s/stringlength(1|10)/stringlength(1|15)/' pkg/factory/config.go && \
+    grep -q 'yaml:"IPSecIfaceName" valid:"stringlength(1|15)' pkg/factory/config.go && \
+    sed -i -e 's/^\t"sync"$/\t"sync"\n\t"time"/' \
+        -e 's/^\t\t\/\/ Start PduSession Establishment$/&\n\t\ttime.Sleep(time.Second)/' pkg/procedure/Procedure.go && \
+    grep -q 'time.Sleep(time.Second)' pkg/procedure/Procedure.go
+
+RUN CGO_ENABLED=0 go build -trimpath -o /usr/local/bin/n3iwue .
+
+################
+# Stage 2: Run #
+################
+FROM ubuntu:$OS_VERSION AS n3iwue
+
+# Build arguments for dynamic labels
+ARG VERSION=dev
+ARG VCS_URL=unknown
+ARG VCS_REF=unknown
+ARG BUILD_DATE=unknown
+ARG N3IWUE_REPO
+ARG N3IWUE_REF
+ARG UPSTREAM_COMMIT=unknown
+
+LABEL org.opencontainers.image.source="${VCS_URL}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.revision="${VCS_REF}" \
+      org.opencontainers.image.url="${VCS_URL}" \
+      org.opencontainers.image.title="n3iwue" \
+      org.opencontainers.image.description="free5GC N3IWUE, a UE for non-3GPP access through an N3IWF" \
+      org.opencontainers.image.authors="Aether SD-Core <dev@lists.aetherproject.org>" \
+      org.opencontainers.image.vendor="Aether Project" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.documentation="https://free5gc.org/guide/n3iwue-installation/" \
+      org.n3iwue.upstream.source="${N3IWUE_REPO}" \
+      org.n3iwue.upstream.ref="${N3IWUE_REF}" \
+      org.n3iwue.upstream.commit="${UPSTREAM_COMMIT}"
+
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    iperf3 \
+    iproute2 \
+    iputils-ping && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /usr/local/bin/n3iwue /usr/local/bin/n3iwue
+COPY --chmod=0755 n3iwue/entrypoint.sh /usr/local/bin/entrypoint.sh
+
+# N3IWUE reads ./config/n3ue.yaml and writes the SQN of the USIM back to it, so
+# /opt/n3iwue/config has to be mounted writable.
+WORKDIR /opt/n3iwue
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["n3iwue"]

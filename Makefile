@@ -32,6 +32,7 @@ SRSRAN_GNB_REF                    ?= release_25_10
 SRSRAN_UE_REF                     ?= release_23_11
 OCUDU_REF                         ?= release_26_10
 UERANSIM_REF                      ?= v3.2.7
+N3IWUE_REF                        ?= c512b7796436134c7cc4abd05cf382849836ea63
 SRSRAN_GNB_MARCH                  ?= x86-64-v2
 SRSRAN_UE_MARCH                   ?= x86-64-v2
 OCUDU_MARCH                       ?= x86-64-v2
@@ -42,8 +43,9 @@ SRSRAN_GNB_REPO          ?= https://github.com/srsran/srsRAN_Project.git
 SRSRAN_UE_REPO           ?= https://github.com/srsran/srsRAN_4G.git
 OCUDU_REPO               ?= https://gitlab.com/ocudu/ocudu.git
 UERANSIM_REPO            ?= https://github.com/aligungr/UERANSIM.git
+N3IWUE_REPO              ?= https://github.com/free5gc/n3iwue.git
 
-DOCKER_TARGETS           ?= gnb ue ocudu ueransim
+DOCKER_TARGETS           ?= gnb ue ocudu ueransim n3iwue
 
 .PHONY: docker-build docker-push
 
@@ -56,9 +58,12 @@ docker-build:
 			ue)     _UPSTREAM_REPO="$(SRSRAN_UE_REPO)"; _UPSTREAM_REF="$(SRSRAN_UE_REF)" ;; \
 			ocudu)  _UPSTREAM_REPO="$(OCUDU_REPO)"; _UPSTREAM_REF="$(OCUDU_REF)" ;; \
 			ueransim) _UPSTREAM_REPO="$(UERANSIM_REPO)"; _UPSTREAM_REF="$(UERANSIM_REF)" ;; \
+			n3iwue) _UPSTREAM_REPO="$(N3IWUE_REPO)"; _UPSTREAM_REF="$(N3IWUE_REF)" ;; \
 			*)      _UPSTREAM_REPO=""; _UPSTREAM_REF="" ;; \
 		esac; \
-		if [ -n "$$_UPSTREAM_REPO" ]; then \
+		if echo "$$_UPSTREAM_REF" | grep -qE '^[0-9a-f]{40}$$'; then \
+			_UPSTREAM_COMMIT="$$_UPSTREAM_REF"; \
+		elif [ -n "$$_UPSTREAM_REPO" ]; then \
 			_UPSTREAM_COMMIT=$$(git ls-remote "$$_UPSTREAM_REPO" "refs/tags/$$_UPSTREAM_REF^{}" "refs/tags/$$_UPSTREAM_REF" "refs/heads/$$_UPSTREAM_REF" 2>/dev/null | awk 'NR == 1 { print $$1; found = 1 } END { if (!found) print "unknown" }'); \
 		else \
 			_UPSTREAM_COMMIT="unknown"; \
@@ -68,10 +73,11 @@ docker-build:
 			ue)     _TARGET_BUILD_ARGS="--build-arg SRSRAN_REF=$(SRSRAN_UE_REF) --build-arg MARCH=$(SRSRAN_UE_MARCH)" ;; \
 			ocudu)  _TARGET_BUILD_ARGS="--build-arg OCUDU_REPO=$(OCUDU_REPO) --build-arg OCUDU_REF=$(OCUDU_REF) --build-arg MARCH=$(OCUDU_MARCH) --build-arg FORCE_MIN_POOL_WORKERS=$(OCUDU_FORCE_MIN_POOL_WORKERS)" ;; \
 			ueransim) _TARGET_BUILD_ARGS="--build-arg UERANSIM_REF=$(UERANSIM_REF)" ;; \
+			n3iwue) _TARGET_BUILD_ARGS="--build-arg N3IWUE_REPO=$(N3IWUE_REPO) --build-arg N3IWUE_REF=$(N3IWUE_REF)" ;; \
 			*)      _TARGET_BUILD_ARGS="" ;; \
 		esac; \
 		case $$target in \
-			ocudu|ueransim) _IMAGE_NAME="${DOCKER_REGISTRY}${DOCKER_REPOSITORY}$$target:${DOCKER_TAG}" ;; \
+			ocudu|ueransim|n3iwue) _IMAGE_NAME="${DOCKER_REGISTRY}${DOCKER_REPOSITORY}$$target:${DOCKER_TAG}" ;; \
 			*)      _IMAGE_NAME="${DOCKER_REGISTRY}${DOCKER_REPOSITORY}${PROJECT_NAME}-$$target:${DOCKER_TAG}" ;; \
 		esac; \
 		DOCKER_BUILDKIT=$(DOCKER_BUILDKIT) docker build $(DOCKER_BUILD_ARGS) \
@@ -91,7 +97,7 @@ docker-build:
 docker-push:
 	for target in $(DOCKER_TARGETS); do \
 		case $$target in \
-			ocudu|ueransim) _IMAGE_NAME="${DOCKER_REGISTRY}${DOCKER_REPOSITORY}$$target:${DOCKER_TAG}" ;; \
+			ocudu|ueransim|n3iwue) _IMAGE_NAME="${DOCKER_REGISTRY}${DOCKER_REPOSITORY}$$target:${DOCKER_TAG}" ;; \
 			*)      _IMAGE_NAME="${DOCKER_REGISTRY}${DOCKER_REPOSITORY}${PROJECT_NAME}-$$target:${DOCKER_TAG}" ;; \
 		esac; \
 		docker push $$_IMAGE_NAME; \
